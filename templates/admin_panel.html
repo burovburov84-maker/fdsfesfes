@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Панель техподдержки</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f4f9; height: 100vh; }
+        .container { display: flex; height: 100vh; max-width: 1400px; margin: 0 auto; }
+        
+        .sidebar { width: 300px; background: white; border-right: 1px solid #e2e8f0; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 20px; background: #102A56; color: white; }
+        .sidebar-header h2 { font-size: 18px; }
+        .sidebar-header .status { font-size: 12px; opacity: 0.8; margin-top: 4px; }
+        
+        .chat-list { flex: 1; overflow-y: auto; padding: 8px; }
+        .chat-item { padding: 12px 16px; border-radius: 8px; margin-bottom: 4px; cursor: pointer; border: 1px solid transparent; transition: all 0.2s; }
+        .chat-item:hover { background: #f8fafc; }
+        .chat-item.active { background: #e8edf5; border-color: #102A56; }
+        .chat-item .user-id { font-weight: 600; color: #102A56; }
+        .chat-item .preview { font-size: 13px; color: #5c708a; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .chat-item .meta { font-size: 11px; color: #8295a9; margin-top: 4px; display: flex; justify-content: space-between; }
+        .badge { background: #e02b2b; color: white; padding: 2px 8px; border-radius: 12px; font-size: 10px; }
+        .badge.assigned { background: #00c875; }
+        
+        .chat-window { flex: 1; display: flex; flex-direction: column; background: white; }
+        .chat-header { padding: 16px 24px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
+        .chat-header .user-info { font-weight: 600; color: #102A56; }
+        .chat-header .specialist-info { font-size: 13px; color: #5c708a; }
+        
+        .messages { flex: 1; overflow-y: auto; padding: 20px 24px; background: #f8fafc; }
+        .message { margin-bottom: 12px; display: flex; flex-direction: column; }
+        .message.user { align-items: flex-end; }
+        .message.bot { align-items: flex-start; }
+        .message.specialist { align-items: flex-start; }
+        .message .sender { font-size: 11px; color: #8295a9; margin-bottom: 4px; font-weight: 600; }
+        .message .bubble { max-width: 70%; padding: 10px 16px; border-radius: 12px; font-size: 14px; line-height: 1.5; word-wrap: break-word; }
+        .message.user .bubble { background: #102A56; color: white; border-bottom-right-radius: 4px; }
+        .message.bot .bubble { background: #e8edf5; color: #102A56; border-bottom-left-radius: 4px; }
+        .message.specialist .bubble { background: #e8f5e8; color: #102A56; border-left: 3px solid #00c875; }
+        .message .timestamp { font-size: 10px; color: #8295a9; margin-top: 2px; }
+        
+        .input-area { padding: 16px 24px; border-top: 1px solid #e2e8f0; display: flex; gap: 12px; background: white; }
+        .input-area textarea { flex: 1; padding: 10px 14px; border: 1px solid #d9e2ec; border-radius: 8px; font-size: 14px; resize: none; height: 50px; font-family: inherit; outline: none; }
+        .input-area textarea:focus { border-color: #102A56; }
+        .input-area button { padding: 10px 24px; background: #102A56; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; height: 50px; }
+        .input-area button:hover { background: #1a3b75; }
+        
+        .quick-actions { display: flex; gap: 8px; padding: 8px 24px; background: #f8fafc; border-top: 1px solid #e2e8f0; flex-wrap: wrap; }
+        .quick-actions button { padding: 4px 12px; border: 1px solid #d9e2ec; border-radius: 16px; background: white; color: #102A56; font-size: 12px; cursor: pointer; }
+        .quick-actions button:hover { background: #e8edf5; }
+        .quick-actions .btn-close { background: #e02b2b; color: white; border-color: #e02b2b; }
+        .quick-actions .btn-close:hover { background: #c01a1a; }
+        
+        .empty-state { display: flex; align-items: center; justify-content: center; height: 100%; color: #8295a9; font-size: 16px; flex-direction: column; gap: 8px; }
+        .empty-state .icon { font-size: 48px; }
+        
+        .notification { position: fixed; top: 20px; right: 20px; background: #102A56; color: white; padding: 12px 20px; border-radius: 8px; z-index: 1000; animation: slideIn 0.3s ease; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        .notification.success { background: #00c875; }
+        .notification.error { background: #e02b2b; }
+        
+        .hidden { display: none !important; }
+        
+        #assignBtn { padding:6px 16px; background:#102A56; color:white; border:none; border-radius:6px; cursor:pointer; font-weight:600; }
+        #assignBtn:hover { background:#1a3b75; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2>💬 Активные чаты</h2>
+                <div class="status" id="connectionStatus">Подключение...</div>
+            </div>
+            <div class="chat-list" id="chatList">
+                <div style="text-align:center;padding:40px 20px;color:#8295a9;">
+                    <div style="font-size:32px;margin-bottom:8px;">📭</div>
+                    <div>Нет активных чатов</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="chat-window">
+            <div class="chat-header">
+                <div>
+                    <span class="user-info" id="currentUser">Выберите чат</span>
+                    <div class="specialist-info" id="specialistInfo">Специалист не назначен</div>
+                </div>
+                <button id="assignBtn" onclick="assignSpecialist()">Назначить себя</button>
+            </div>
+            
+            <div class="messages" id="messages">
+                <div class="empty-state">
+                    <div class="icon">💬</div>
+                    <div>Выберите чат для начала работы</div>
+                </div>
+            </div>
+            
+            <div class="quick-actions hidden" id="quickActions">
+                <button onclick="sendQuick('Попробуйте перезапустить приложение')">Перезапустить</button>
+                <button onclick="sendQuick('Проверьте права администратора')">Права админа</button>
+                <button onclick="sendQuick('Обновите драйверы')">Обновить драйверы</button>
+                <button onclick="sendQuick('Проверьте антивирус')">Антивирус</button>
+                <button class="btn-close" onclick="closeChat()">Закрыть чат</button>
+            </div>
+            
+            <div class="input-area hidden" id="inputArea">
+                <textarea id="messageInput" placeholder="Введите ответ специалиста..." rows="2"></textarea>
+                <button onclick="sendMessage()">Отправить</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let currentUserId = null;
+        let currentSpecialist = 'Инженер Алексей (Lead)';
+        let updateInterval = null;
+        
+        // Загрузка чатов каждые 2 секунды
+        function loadChats() {
+            fetch('/api/get_active_chats')
+                .then(r => r.json())
+                .then(data => {
+                    renderChats(data.chats);
+                    document.getElementById('connectionStatus').textContent = '🟢 Онлайн';
+                })
+                .catch(() => {
+                    document.getElementById('connectionStatus').textContent = '🔴 Офлайн';
+                });
+        }
+        
+        function renderChats(chats) {
+            const container = document.getElementById('chatList');
+            if (!chats || chats.length === 0) {
+                container.innerHTML = `
+                    <div style="text-align:center;padding:40px 20px;color:#8295a9;">
+                        <div style="font-size:32px;margin-bottom:8px;">📭</div>
+                        <div>Нет активных чатов</div>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = chats.map(chat => `
+                <div class="chat-item ${chat.user_id === currentUserId ? 'active' : ''}" onclick="selectChat('${chat.user_id}')">
+                    <div class="user-id">${chat.user_id}</div>
+                    <div class="preview">${chat.preview || 'Нет сообщений'}</div>
+                    <div class="meta">
+                        <span>${chat.message_count} сообщений</span>
+                        <span>${chat.specialist ? '👤 Назначен' : '⏳ Ожидает'}</span>
+                        ${chat.specialist ? '<span class="badge assigned">В работе</span>' : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        function selectChat(userId) {
+            currentUserId = userId;
+            document.getElementById('currentUser').textContent = `Чат: ${userId}`;
+            document.getElementById('inputArea').classList.remove('hidden');
+            document.getElementById('quickActions').classList.remove('hidden');
+            document.getElementById('messages').innerHTML = '';
+            
+            fetch(`/api/get_history/${userId}`)
+                .then(r => r.json())
+                .then(data => {
+                    renderMessages(data.history || []);
+                });
+            
+            // Проверяем наличие специалиста
+            fetch('/api/get_active_chats')
+                .then(r => r.json())
+                .then(data => {
+                    const chat = data.chats.find(c => c.user_id === userId);
+                    if (chat && chat.specialist) {
+                        document.getElementById('specialistInfo').textContent = `Специалист: ${chat.specialist}`;
+                        document.getElementById('assignBtn').style.display = 'none';
+                    } else {
+                        document.getElementById('specialistInfo').textContent = 'Специалист не назначен';
+                        document.getElementById('assignBtn').style.display = 'inline-block';
+                    }
+                });
+            
+            // Обновляем активный элемент
+            document.querySelectorAll('.chat-item').forEach(el => el.classList.remove('active'));
+            document.querySelector(`.chat-item:has(.user-id:contains("${userId}"))`)?.classList.add('active');
+            
+            // Запускаем прослушивание сообщений
+            startListening(userId);
+        }
+        
+        function renderMessages(messages) {
+            const container = document.getElementById('messages');
+            if (!messages || messages.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="icon">💬</div>
+                        <div>Нет сообщений</div>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = messages.map(msg => {
+                const senderLabel = msg.sender === 'user' ? 'Пользователь' : 
+                                   msg.sender === 'bot' ? 'Бот' : 'Специалист';
+                return `
+                    <div class="message ${msg.sender}">
+                        <div class="sender">${senderLabel}</div>
+                        <div class="bubble">${escapeHtml(msg.message)}</div>
+                        <div class="timestamp">${new Date(msg.timestamp).toLocaleTimeString()}</div>
+                    </div>
+                `;
+            }).join('');
+            
+            container.scrollTop = container.scrollHeight;
+        }
+        
+        function addMessage(text, sender, specialistName = '') {
+            const container = document.getElementById('messages');
+            const senderLabel = sender === 'user' ? 'Пользователь' : 
+                               sender === 'bot' ? 'Бот' : `Специалист${specialistName ? ' (' + specialistName + ')' : ''}`;
+            
+            const div = document.createElement('div');
+            div.className = `message ${sender}`;
+            div.innerHTML = `
+                <div class="sender">${senderLabel}</div>
+                <div class="bubble">${escapeHtml(text)}</div>
+                <div class="timestamp">${new Date().toLocaleTimeString()}</div>
+            `;
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+        
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+            if (!message || !currentUserId) return;
+            
+            input.value = '';
+            addMessage(message, 'specialist', currentSpecialist);
+            
+            fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    user_id: currentUserId,
+                    message: message,
+                    is_specialist: true
+                })
+            });
+        }
+        
+        function sendQuick(text) {
+            document.getElementById('messageInput').value = text;
+            sendMessage();
+        }
+        
+        function assignSpecialist() {
+            if (!currentUserId) return;
+            
+            fetch('/api/assign_specialist', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    user_id: currentUserId,
+                    specialist: currentSpecialist
+                })
+            }).then(() => {
+                document.getElementById('specialistInfo').textContent = `Специалист: ${currentSpecialist}`;
+                document.getElementById('assignBtn').style.display = 'none';
+                showNotification('Вы назначены на чат', 'success');
+            });
+        }
+        
+        function closeChat() {
+            if (!currentUserId) return;
+            if (!confirm('Закрыть чат?')) return;
+            
+            fetch(`/api/close_chat/${currentUserId}`, { method: 'POST' })
+                .then(() => {
+                    currentUserId = null;
+                    document.getElementById('currentUser').textContent = 'Выберите чат';
+                    document.getElementById('specialistInfo').textContent = 'Специалист не назначен';
+                    document.getElementById('messages').innerHTML = `
+                        <div class="empty-state">
+                            <div class="icon">💬</div>
+                            <div>Чат закрыт</div>
+                        </div>
+                    `;
+                    document.getElementById('inputArea').classList.add('hidden');
+                    document.getElementById('quickActions').classList.add('hidden');
+                    loadChats();
+                    showNotification('Чат закрыт', 'success');
+                });
+        }
+        
+        // Прослушивание новых сообщений
+        let eventSource = null;
+        
+        function startListening(userId) {
+            if (eventSource) {
+                eventSource.close();
+            }
+            
+            eventSource = new EventSource(`/api/stream/${userId}`);
+            
+            eventSource.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                
+                if (data.type === 'new_message') {
+                    // Пользователь прислал сообщение
+                    addMessage(data.message, 'user');
+                    showNotification(`Новое сообщение от ${data.user_id}`);
+                    loadChats();
+                } else if (data.type === 'specialist_response') {
+                    // Ответ специалиста
+                    addMessage(data.message, 'specialist', currentSpecialist);
+                } else if (data.type === 'specialist_assigned') {
+                    document.getElementById('specialistInfo').textContent = `Специалист: ${data.specialist}`;
+                    document.getElementById('assignBtn').style.display = 'none';
+                    showNotification(`Специалист ${data.specialist} назначен`, 'success');
+                }
+            };
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.textContent = message;
+            document.body.appendChild(notification);
+            setTimeout(() => notification.remove(), 3000);
+        }
+        
+        // Обработка Enter
+        document.getElementById('messageInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+        
+        // Загрузка чатов при старте и каждые 2 секунды
+        loadChats();
+        setInterval(loadChats, 2000);
+    </script>
+</body>
+</html>

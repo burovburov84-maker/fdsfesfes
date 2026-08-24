@@ -1,0 +1,9 @@
+Flask==2.3.2
+Flask-SocketIO==5.3.4
+Flask-CORS==4.0.0
+customtkinter==5.2.0
+requests==2.31.0
+send2trash==1.8.2
+gevent==23.9.1
+gevent-websocket==0.10.1
+gunicorn==21.2.0
